@@ -635,6 +635,18 @@ enum GeneralParameter {
     case background(_: NSColor)
     case title(_: String)
     case matchAppId(_: String)
+    case sliderStyle(_: SliderStyle)
+    case glass(_: Bool)
+}
+
+/// Optional colours and shape for the volume/brightness sliders:
+/// "sliderColor" (filled part), "trackColor" (empty part), "knobColor" (round knob), "sliderHeight" (track thickness, pt).
+struct SliderStyle {
+    var activeColor: NSColor?
+    var trackColor: NSColor?
+    var knobColor: NSColor?
+    var height: CGFloat?
+    var glass: Bool = false
 }
 
 struct GeneralParameters: Decodable {
@@ -648,6 +660,11 @@ struct GeneralParameters: Decodable {
         case background
         case title
         case matchAppId
+        case sliderColor
+        case trackColor
+        case knobColor
+        case sliderHeight
+        case glass
     }
 
     init(from decoder: Decoder) throws {
@@ -679,6 +696,19 @@ struct GeneralParameters: Decodable {
 
         if let matchAppId = try container.decodeIfPresent(String.self, forKey: .matchAppId) {
             result[.matchAppId] = .matchAppId(matchAppId)
+        }
+
+        let glass = try container.decodeIfPresent(Bool.self, forKey: .glass) ?? false
+        if glass { result[.glass] = .glass(true) }
+
+        var style = SliderStyle(
+            activeColor: try container.decodeIfPresent(String.self, forKey: .sliderColor)?.hexColor,
+            trackColor: try container.decodeIfPresent(String.self, forKey: .trackColor)?.hexColor,
+            knobColor: try container.decodeIfPresent(String.self, forKey: .knobColor)?.hexColor,
+            height: try container.decodeIfPresent(CGFloat.self, forKey: .sliderHeight))
+        style.glass = glass
+        if style.activeColor != nil || style.trackColor != nil || style.knobColor != nil || style.height != nil || glass {
+            result[.sliderColor] = .sliderStyle(style)
         }
 
         parameters = result
