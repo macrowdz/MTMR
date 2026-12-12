@@ -132,6 +132,8 @@ class CustomSlider: NSSlider {
     /// while a finger is on the slider made the knob jump back to a value that was already outdated.
     private var lastUserChange = Date.distantPast
     private var lastHapticStep: Int?
+    /// Set by the app to play a haptic; the argument is true for the stronger end-of-travel bump.
+    static var onHapticTick: ((Bool) -> Void)?
 
     /// How long after the last user movement system values are ignored. Long enough to cover the
     /// brightness ramp and the CoreAudio notification delay after a drag ends.
@@ -146,7 +148,7 @@ class CustomSlider: NSSlider {
             let step = Int(((doubleValue - minValue) / span * 10).rounded())
             if step != lastHapticStep {
                 if lastHapticStep != nil {
-                    HapticFeedback.instance.tap(type: (step == 0 || step == 10) ? .strong : .weak)
+                    CustomSlider.onHapticTick?(step == 0 || step == 10)
                 }
                 lastHapticStep = step
             }
@@ -229,43 +231,84 @@ class CustomSlider: NSSlider {
 
 
 enum GlassPainter {
+    /// Liquid-glass style pill: nearly clear body with a faint tint, a specular rim that is bright at the
+    /// top and bottom and dim at the sides, a thin top highlight and a soft inner glow. The Touch Bar has
+    /// nothing behind it to blur, so the look comes only from light on the edges.
     static func drawPill(in rect: NSRect, tint: NSColor, pressed: Bool = false) {
-        guard rect.width > 0, rect.height > 0 else { return }
-        let radius = min(rect.height / 2, rect.width / 2)
-        let pill = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
+        guard rect.width > 2, rect.height > 2, let ctx = NSGraphicsContext.current?.cgContext else { return }
         let color = tint.usingColorSpace(.deviceRGB) ?? tint
+        let radius = min(rect.height / 2, rect.width / 2)
+        let space = CGColorSpaceCreateDeviceRGB()
+        func cg(_ c: NSColor) -> CGColor { (c.usingColorSpace(.deviceRGB) ?? c).cgColor }
+        let white = { (a: CGFloat) in NSColor(white: 1, alpha: a) }
+        // CGPath(roundedRect:) asserts that the corners fit; clamp so tiny slider fills never crash.
+        func rounded(_ r: CGRect, _ corner: CGFloat) -> CGPath? {
+            guard r.width > 0.5, r.height > 0.5 else { return nil }
+            let c = max(0, min(corner, r.width / 2 - 0.01, r.height / 2 - 0.01))
+            return CGPath(roundedRect: r, cornerWidth: c, cornerHeight: c, transform: nil)
+        }
+        guard let pill = rounded(rect, radius) else { return }
 
-        NSGraphicsContext.saveGraphicsState()
-        pill.addClip()
+        // Work in un-flipped coordinates so "top" is always the top, whatever view draws this.
+        ctx.saveGState()
+        defer { ctx.restoreGState() }
+        if NSGraphicsContext.current?.isFlipped == true {
+            ctx.translateBy(x: 0, y: rect.minY + rect.maxY)
+            ctx.scaleBy(x: 1, y: -1)
+        }
 
-        // Body: translucent tint, a little stronger at the bottom.
-        let body = NSGradient(colors: [
-            color.withAlphaComponent(pressed ? 0.75 : 0.45),
-            color.withAlphaComponent(pressed ? 0.95 : 0.70)
-        ])
-        body?.draw(in: rect, angle: -90)
+        ctx.saveGState()
+        ctx.addPath(pill)
+        ctx.clip()
 
-        // Shine: white gradient over the top half.
-        var shineRect = rect.insetBy(dx: radius * 0.35, dy: 0)
-        shineRect.size.height = rect.height * 0.5
-        shineRect.origin.y = rect.maxY - shineRect.height
-        let shinePath = NSBezierPath(roundedRect: shineRect, xRadius: shineRect.height / 2, yRadius: shineRect.height / 2)
-        let shine = NSGradient(colors: [NSColor(white: 1, alpha: pressed ? 0.25 : 0.55), NSColor(white: 1, alpha: 0.0)])
-        shine?.draw(in: shinePath, angle: -90)
+        // 1. Body: mostly clear, faint tint, a little milky at the top.
+        let body = CGGradient(colorsSpace: space, colors: [
+            cg(color.withAlphaComponent(pressed ? 0.42 : 0.22)),
+            cg(color.withAlphaComponent(pressed ? 0.30 : 0.12)),
+            cg(color.withAlphaComponent(pressed ? 0.48 : 0.28))
+        ] as CFArray, locations: [0, 0.5, 1])!
+        ctx.drawLinearGradient(body, start: CGPoint(x: rect.midX, y: rect.maxY), end: CGPoint(x: rect.midX, y: rect.minY), options: [])
+        ctx.setFillColor(cg(white(pressed ? 0.10 : 0.05)))
+        ctx.fill(rect)
 
-        // Bottom glow: lighter version of the tint.
-        var glowRect = rect
-        glowRect.size.height = rect.height * 0.35
-        let glow = NSGradient(colors: [NSColor(white: 1, alpha: 0.0), color.blended(withFraction: 0.5, of: .white)?.withAlphaComponent(0.45) ?? color])
-        glow?.draw(in: glowRect, angle: -90)
+        // 2. Soft inner glow from the bottom edge, in a lighter tint (light bending through the glass).
+        let glowColor = color.blended(withFraction: 0.45, of: .white) ?? color
+        let glow = CGGradient(colorsSpace: space, colors: [cg(glowColor.withAlphaComponent(0.0)), cg(glowColor.withAlphaComponent(0.35))] as CFArray, locations: [0, 1])!
+        ctx.drawLinearGradient(glow, start: CGPoint(x: rect.midX, y: rect.minY + rect.height * 0.45), end: CGPoint(x: rect.midX, y: rect.minY), options: [])
 
-        NSGraphicsContext.restoreGraphicsState()
+        // 3. Thin top highlight just inside the upper edge.
+        let hl = rect.insetBy(dx: radius * 0.55, dy: 0)
+        let hlRect = CGRect(x: hl.minX, y: rect.maxY - rect.height * 0.30 - 1.2, width: hl.width, height: rect.height * 0.30)
+        if let hlPath = rounded(hlRect, hlRect.height / 2) {
+        ctx.saveGState()
+        ctx.addPath(hlPath)
+        ctx.clip()
+        let shine = CGGradient(colorsSpace: space, colors: [cg(white(pressed ? 0.18 : 0.32)), cg(white(0))] as CFArray, locations: [0, 1])!
+        ctx.drawLinearGradient(shine, start: CGPoint(x: hlRect.midX, y: hlRect.maxY), end: CGPoint(x: hlRect.midX, y: hlRect.minY), options: [])
+        ctx.restoreGState()
+        }
 
-        // Rim: bright, thin edge.
-        let rim = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: radius - 0.5, yRadius: radius - 0.5)
-        rim.lineWidth = 1
-        NSColor(white: 1, alpha: 0.55).setStroke()
-        rim.stroke()
+        // 4. Faint dark inner line for thickness.
+        if let inner = rounded(rect.insetBy(dx: 1.6, dy: 1.6), radius - 1.6) {
+            ctx.addPath(inner)
+            ctx.setStrokeColor(cg(NSColor(white: 0, alpha: 0.22)))
+            ctx.setLineWidth(0.8)
+            ctx.strokePath()
+        }
+        ctx.restoreGState()
+
+        // 5. Specular rim: gradient-filled outline, bright top, dim sides, bright-ish bottom.
+        guard let rimBase = rounded(rect.insetBy(dx: 0.6, dy: 0.6), radius - 0.6) else { return }
+        let rimPath = rimBase.copy(strokingWithWidth: 1.2, lineCap: .round, lineJoin: .round, miterLimit: 1)
+        ctx.saveGState()
+        ctx.addPath(rimPath)
+        ctx.clip()
+        let rimTint = color.blended(withFraction: 0.6, of: .white) ?? color
+        let rim = CGGradient(colorsSpace: space, colors: [
+            cg(white(0.95)), cg(white(0.35)), cg(rimTint.withAlphaComponent(0.15)), cg(white(0.25)), cg(rimTint.withAlphaComponent(0.75))
+        ] as CFArray, locations: [0, 0.22, 0.5, 0.78, 1])!
+        ctx.drawLinearGradient(rim, start: CGPoint(x: rect.midX, y: rect.maxY), end: CGPoint(x: rect.midX, y: rect.minY), options: [])
+        ctx.restoreGState()
     }
 
     /// Round glass knob.
