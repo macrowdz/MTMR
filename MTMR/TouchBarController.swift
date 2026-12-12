@@ -563,6 +563,15 @@ class TouchBarController: NSObject, NSTouchBarDelegate {
         if case let .background(color)? = item.additionalParameters[.background], let item = barItem as? CustomButtonTouchBarItem {
             item.backgroundColor = color
         }
+        if case .glass(true)? = item.additionalParameters[.glass], let button = barItem as? CustomButtonTouchBarItem {
+            button.isGlass = true
+        }
+        if case let .sliderStyle(style)? = item.additionalParameters[.sliderColor] {
+            let slider = (barItem as? VolumeViewController)?.sliderItem
+                ?? (barItem as? BrightnessViewController)?.sliderItem
+                ?? (barItem as? KeyboardBrightnessViewController)?.sliderItem
+            slider?.apply(style: style)
+        }
         if case let .width(value)? = item.additionalParameters[.width], let widthBarItem = barItem as? CanSetWidth {
             widthBarItem.setWidth(value: value)
         }
