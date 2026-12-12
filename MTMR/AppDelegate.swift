@@ -29,9 +29,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         L10n.configure()
         // Configure Sparkle
         updaterController.updater.automaticallyDownloadsUpdates = false
-        updaterController.updater.automaticallyChecksForUpdates = true
-        updaterController.startUpdater()
-        updaterController.updater.checkForUpdatesInBackground()
+        // Custom pink-slider build: never offer the official release, which would drop the slider styling.
+        updaterController.updater.automaticallyChecksForUpdates = false
 
         AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeRetainedValue() as NSString: true] as NSDictionary)
         DoNotDisturb.startObserving()
