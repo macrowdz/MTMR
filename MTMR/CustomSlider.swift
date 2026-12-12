@@ -263,17 +263,17 @@ enum GlassPainter {
 
         // 1. Body: mostly clear, faint tint, a little milky at the top.
         let body = CGGradient(colorsSpace: space, colors: [
-            cg(color.withAlphaComponent(pressed ? 0.42 : 0.22)),
-            cg(color.withAlphaComponent(pressed ? 0.30 : 0.12)),
-            cg(color.withAlphaComponent(pressed ? 0.48 : 0.28))
+            cg(color.withAlphaComponent(pressed ? 0.85 : 0.68)),
+            cg(color.withAlphaComponent(pressed ? 0.75 : 0.55)),
+            cg(color.withAlphaComponent(pressed ? 0.95 : 0.80))
         ] as CFArray, locations: [0, 0.5, 1])!
         ctx.drawLinearGradient(body, start: CGPoint(x: rect.midX, y: rect.maxY), end: CGPoint(x: rect.midX, y: rect.minY), options: [])
-        ctx.setFillColor(cg(white(pressed ? 0.10 : 0.05)))
+        ctx.setFillColor(cg(white(pressed ? 0.06 : 0.03)))
         ctx.fill(rect)
 
         // 2. Soft inner glow from the bottom edge, in a lighter tint (light bending through the glass).
-        let glowColor = color.blended(withFraction: 0.45, of: .white) ?? color
-        let glow = CGGradient(colorsSpace: space, colors: [cg(glowColor.withAlphaComponent(0.0)), cg(glowColor.withAlphaComponent(0.35))] as CFArray, locations: [0, 1])!
+        let glowColor = color.blended(withFraction: 0.3, of: .white) ?? color
+        let glow = CGGradient(colorsSpace: space, colors: [cg(glowColor.withAlphaComponent(0.0)), cg(glowColor.withAlphaComponent(0.45))] as CFArray, locations: [0, 1])!
         ctx.drawLinearGradient(glow, start: CGPoint(x: rect.midX, y: rect.minY + rect.height * 0.45), end: CGPoint(x: rect.midX, y: rect.minY), options: [])
 
         // 3. Thin top highlight just inside the upper edge.
@@ -283,7 +283,7 @@ enum GlassPainter {
         ctx.saveGState()
         ctx.addPath(hlPath)
         ctx.clip()
-        let shine = CGGradient(colorsSpace: space, colors: [cg(white(pressed ? 0.18 : 0.32)), cg(white(0))] as CFArray, locations: [0, 1])!
+        let shine = CGGradient(colorsSpace: space, colors: [cg(white(pressed ? 0.20 : 0.38)), cg(white(0))] as CFArray, locations: [0, 1])!
         ctx.drawLinearGradient(shine, start: CGPoint(x: hlRect.midX, y: hlRect.maxY), end: CGPoint(x: hlRect.midX, y: hlRect.minY), options: [])
         ctx.restoreGState()
         }
@@ -303,9 +303,9 @@ enum GlassPainter {
         ctx.saveGState()
         ctx.addPath(rimPath)
         ctx.clip()
-        let rimTint = color.blended(withFraction: 0.6, of: .white) ?? color
+        let rimTint = color.blended(withFraction: 0.35, of: .white) ?? color
         let rim = CGGradient(colorsSpace: space, colors: [
-            cg(white(0.95)), cg(white(0.35)), cg(rimTint.withAlphaComponent(0.15)), cg(white(0.25)), cg(rimTint.withAlphaComponent(0.75))
+            cg(white(0.9)), cg(rimTint.withAlphaComponent(0.8)), cg(rimTint.withAlphaComponent(0.45)), cg(rimTint.withAlphaComponent(0.7)), cg(rimTint.withAlphaComponent(1.0))
         ] as CFArray, locations: [0, 0.22, 0.5, 0.78, 1])!
         ctx.drawLinearGradient(rim, start: CGPoint(x: rect.midX, y: rect.maxY), end: CGPoint(x: rect.midX, y: rect.minY), options: [])
         ctx.restoreGState()
