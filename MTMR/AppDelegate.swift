@@ -31,6 +31,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         updaterController.updater.automaticallyDownloadsUpdates = false
         // Custom pink-slider build: never offer the official release, which would drop the slider styling.
         updaterController.updater.automaticallyChecksForUpdates = false
+        CustomSlider.onHapticTick = { strong in HapticFeedback.instance.tap(type: strong ? .strong : .weak) }
 
         AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeRetainedValue() as NSString: true] as NSDictionary)
         DoNotDisturb.startObserving()
