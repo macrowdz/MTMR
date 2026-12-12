@@ -74,6 +74,14 @@ class CustomButtonTouchBarItem: NSCustomTouchBarItem, NSGestureRecognizerDelegat
         fatalError("init(coder:) has not been implemented")
     }
 
+    /// Glossy "glass" look: see-through tint of backgroundColor, top shine and a bright edge (preset key "glass").
+    var isGlass: Bool = false {
+        didSet {
+            reinstallButton()
+            if oldValue != isGlass { previewChanges.send() }
+        }
+    }
+
     var isBordered: Bool = true {
         didSet {
             reinstallButton()
@@ -152,6 +160,7 @@ class CustomButtonTouchBarItem: NSCustomTouchBarItem, NSGestureRecognizerDelegat
 
     private func installCell(on button: NSButton) {
         let cell = CustomButtonCell(parentItem: self)
+        cell.glassColor = isGlass ? (backgroundColor ?? NSColor(white: 1, alpha: 1)) : nil
         button.cell = cell
         cell.lineBreakMode = .byTruncatingTail
         if let color = backgroundColor {
@@ -219,6 +228,17 @@ class CustomHeightButton: NSButton {
 
 class CustomButtonCell: NSButtonCell {
     weak var parentItem: CustomButtonTouchBarItem?
+    /// When set, the bezel is drawn as glass tinted with this colour instead of the system bezel.
+    var glassColor: NSColor?
+    private var isPressed = false
+
+    override func drawBezel(withFrame frame: NSRect, in controlView: NSView) {
+        guard let tint = glassColor else {
+            super.drawBezel(withFrame: frame, in: controlView)
+            return
+        }
+        GlassPainter.drawPill(in: frame.insetBy(dx: 1, dy: 1), tint: tint, pressed: isPressed)
+    }
 
     init(parentItem: CustomButtonTouchBarItem) {
         super.init(textCell: "")
@@ -226,7 +246,9 @@ class CustomButtonCell: NSButtonCell {
     }
 
     override func highlight(_ flag: Bool, withFrame cellFrame: NSRect, in controlView: NSView) {
+        isPressed = flag
         super.highlight(flag, withFrame: cellFrame, in: controlView)
+        if glassColor != nil { controlView.needsDisplay = true }
         if !isBordered {
             if flag {
                 setAttributedTitle(attributedTitle, withColor: .lightGray)
